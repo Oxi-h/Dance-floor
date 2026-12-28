@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Первый месяц: сила и танцы</title>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600&family=Unbounded:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#17123a;--card:#241d55;--ink:#f3f0ff;--mute:#aaa3d6;--s:#ff7a45;--h:#ff4fa3;--f:#57e0a6;--sh:#3dd6ff;--b:#ffd43d}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Onest,system-ui,sans-serif;padding:20px 16px 60px}
+main{max-width:640px;margin:auto}
+h1,h2,h3{font-family:Unbounded,system-ui,sans-serif;line-height:1.15}
+h1{font-size:clamp(2rem,10vw,3.6rem);font-weight:800;margin:28px 0 8px}
+h2{font-size:1.15rem;margin:44px 0 14px}
+p,small{color:var(--mute)}
+button,input{font:inherit;border-radius:12px;border:2px solid #4a3f94;background:transparent;color:var(--ink);padding:10px 14px}
+button{cursor:pointer;transition:transform .15s}
+button:active{transform:scale(.93)}
+:focus-visible{outline:3px solid var(--b);outline-offset:2px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.eq{display:flex;gap:4px;align-items:flex-end;height:36px}
+.eq i{width:7px;height:100%;background:var(--c);transform-origin:bottom;animation:eq .9s ease-in-out infinite alternate}
+@keyframes eq{from{transform:scaleY(.2)}}
+.bar{height:10px;background:var(--card);border-radius:9px;margin:18px 0 6px;overflow:hidden}
+.bar b{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--h),var(--s),var(--b));transition:width .7s}
+.floor{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
+.floor small{font-size:.75rem}
+.tile{aspect-ratio:1;padding:0;border-color:var(--c);font-weight:600}
+.tile.done{background:var(--c);color:var(--bg);animation:pop .5s;box-shadow:0 0 18px -3px var(--c)}
+.tile.sel{outline:3px solid var(--ink);outline-offset:1px}
+@keyframes pop{40%{transform:scale(1.2) rotate(6deg)}}
+.panel{background:var(--card);border-radius:20px;padding:18px;margin-top:14px;border-top:6px solid var(--c)}
+.panel label{display:flex;gap:10px;padding:9px 0;cursor:pointer}
+.panel input[type=checkbox]{width:20px;height:20px;accent-color:var(--c);flex:none}
+.panel input:checked+span{text-decoration:line-through;color:var(--mute)}
+.go{width:100%;margin-top:12px;background:var(--c);border-color:var(--c);color:var(--bg);font-weight:600}
+.week{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:center;margin-bottom:8px}
+.week input{width:100%;min-width:0}
+svg{width:100%;margin-top:12px}
+rect{transition:y .6s,height .6s}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="eq" aria-hidden="true"><i style="--c:var(--h)"></i><i style="--c:var(--s);animation-delay:-.6s"></i><i style="--c:var(--b);animation-delay:-.3s"></i><i style="--c:var(--f);animation-delay:-.8s"></i><i style="--c:var(--sh);animation-delay:-.1s"></i></div>
+  <button id="auth">Войти через Google</button>
+</header>
+<h1>Сила и танцы, месяц первый</h1>
+<p id="status">Гостевой режим: прогресс хранится в этом браузере.</p>
+<div class="bar"><b id="fill"></b></div>
+<small id="count"></small>
+
+<h2>Твой танцпол</h2>
+<div class="floor" id="floor"></div>
+<section class="panel" id="panel" aria-live="polite"></section>
+
+<h2>Замеры в конце недели</h2>
+<div class="week"><small>Неделя</small><small>Отжимания</small><small>Подтягивания</small></div>
+<div id="weeks"></div>
+<small>Максимум повторов за подход с чистой техникой, 1–2 повтора в запасе. Розовый столбик: отжимания, голубой: подтягивания.</small>
+<svg id="chart" viewBox="0 0 320 130" role="img" aria-label="График результатов по неделям"></svg>
+
+<h2>Перед тренировкой</h2>
+<p>5–10 минут разминки. Боль, головокружение или сильный дискомфорт: остановись. Перевороты, силовые фризы и вращения только с матами и тренером.</p>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// Вставь сюда конфиг из Firebase Console
+const firebaseConfig = { apiKey:"AIzaSyAYLhg9AiVOuDNWsylCREH5S2bHSr0UOa0", authDomain:"dance-floor-2ec15.firebaseapp.com", projectId:"dance-floor-2ec15", storageBucket:"dance-floor-2ec15.firebasestorage.app", messagingSenderId:"114681341593", appId:"1:114681341593:web:4155b62ca652e17da5fa08" };
+
+const $=id=>document.getElementById(id);
+const days=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+const kinds=[['Силовая А','--s'],['Hip-Hop','--h'],['Растяжка','--f'],['Силовая Б','--s'],['Shuffle','--sh'],['Breaking','--b'],['Отдых','--mute']];
+const A='Отжимания 3×8–12|Приседания 3×15|Выпады 3×10 на ногу|Планка 3×30 сек|Скручивания 3×15';
+const B='Подтягивания или тяга резинки 3×5–8|Узкие отжимания 3×6–10|Ягодичный мостик 3×15|Dead Bug 3×10|Hollow Body 3×20 сек';
+const S='Разминка суставов 5 мин|Задняя поверхность ног 2×30 сек|Сгибатели бедра 2×30 сек на сторону|Подготовка к шпагату 2×30 сек на сторону|Плечи 2×30 сек|Спина 3–5 мин';
+const plan=[
+ [A,'Bounce|Groove|Two Step|Criss Cross',S,B,'Running Man|T-Step|Charleston','Toprock|Indian Step|Cross Step|Растяжка'],
+ [A,'Body Wave|Popping|Running Man|Простая связка',S,B,'Reverse Running Man|T-Step|Cutting Shapes','Toprock|Six Step|Three Step'],
+ [A+'|Усложни отжимания по силам','Popping|Moonwalk|Body Wave|Freestyle',S,B+'|L-sit с согнутыми ногами','Cutting Shapes|Spins|Комбинации','Six Step|CC|Toprock|Повторение'],
+ [A+'|Контроль техники и прогресса','Связка из 5–7 движений|Freestyle',S,B+'|Контроль подтягиваний и отжиманий','Running Man + T-Step + Charleston','Toprock + Six Step + CC']
+];
+
+const blank=()=>({done:{},checks:{},results:{}});
+const read=()=>{try{return{...blank(),...JSON.parse(localStorage.getItem('month1'))}}catch{return blank()}};
+let data=read(), ref=null, sel=0, timer;
+
+function save(){
+  clearTimeout(timer);
+  if(!ref){try{localStorage.setItem('month1',JSON.stringify(data))}catch{}return}
+  const target=ref, copy=JSON.parse(JSON.stringify(data));
+  timer=setTimeout(()=>target.set(copy).catch(()=>$('status').textContent='Не удалось сохранить в облако. Проверь интернет и правила Firestore.'),500);
+}
+
+function floor(){
+  $('floor').innerHTML=days.map(d=>`<small>${d}</small>`).join('')+Array.from({length:28},(_,i)=>{
+    const [name,c]=kinds[i%7];
+    return `<button class="tile ${data.done[i]?'done':''} ${i===sel?'sel':''}" style="--c:var(${c})" data-i="${i}" aria-label="День ${i+1}: ${name}">${i+1}</button>`}).join('');
+  const n=Object.values(data.done).filter(Boolean).length;
+  $('fill').style.width=n/24*100+'%';
+  $('count').textContent=`${n} из 24 тренировок`;
+}
+
+function panel(){
+  const w=Math.floor(sel/7), d=sel%7, [name,c]=kinds[d];
+  const list=d<6?plan[w][d].split('|'):[];
+  $('panel').style.setProperty('--c',`var(${c})`);
+  $('panel').innerHTML=`<h3>${name}</h3><small>Неделя ${w+1}, ${days[d]}</small>`+(d<6
+    ?list.map((x,k)=>`<label><input type="checkbox" data-k="${k}" ${data.checks[sel]?.[k]?'checked':''}><span>${x}</span></label>`).join('')+`<button class="go">${data.done[sel]?'Снять отметку':'Отметить тренировку'}</button>`
+    :'<p>Восстановление. Сегодня ничего отмечать не нужно.</p>');
+}
+
+function chart(){
+  const max=Math.max(1,...Object.values(data.results).flatMap(r=>[+r.p||0,+r.u||0]));
+  [...$('chart').querySelectorAll('rect')].forEach((el,i)=>{
+    const v=+data.results[i>>1]?.[i%2?'u':'p']||0, h=v/max*90;
+    el.setAttribute('y',105-h);el.setAttribute('height',h);
+    el.nextElementSibling.textContent=v||'';el.nextElementSibling.setAttribute('y',100-h);
+  });
+}
+
+function weeks(){
+  $('weeks').innerHTML=[0,1,2,3].map(w=>`<div class="week"><span>${w+1}</span>`+['p','u'].map(k=>`<input type="number" min="0" max="500" inputmode="numeric" data-w="${w}" data-k="${k}" value="${Number(data.results[w]?.[k])||(data.results[w]?.[k]==='0'?0:'')}" aria-label="Неделя ${w+1}, ${k==='p'?'отжимания':'подтягивания'}">`).join('')+'</div>').join('');
+}
+$('chart').innerHTML=Array.from({length:8},(_,i)=>{const x=20+(i>>1)*80+(i%2)*22;return `<rect x="${x}" y="105" width="18" height="0" rx="4" fill="var(${i%2?'--sh':'--h'})"/><text x="${x+9}" text-anchor="middle" fill="#f3f0ff" font-size="10"></text>`}).join('')+[0,1,2,3].map(w=>`<text x="${40+w*80}" y="122" text-anchor="middle" fill="#aaa3d6" font-size="10">Неделя ${w+1}</text>`).join('');
+
+const all=()=>{floor();panel();weeks();chart()};
+$('floor').onclick=e=>{const b=e.target.closest('.tile');if(b){sel=+b.dataset.i;floor();panel()}};
+$('panel').onclick=e=>{if(e.target.matches('.go')){data.done[sel]=!data.done[sel];save();floor();panel()}};
+$('panel').onchange=e=>{(data.checks[sel]??={})[e.target.dataset.k]=e.target.checked;save()};
+$('weeks').oninput=e=>{const{w,k}=e.target.dataset;(data.results[w]??={})[k]=e.target.value;save();chart()};
+
+if(firebaseConfig.apiKey){
+  firebase.initializeApp(firebaseConfig);
+  const auth=firebase.auth(), db=firebase.firestore();
+  $('auth').onclick=()=>auth.currentUser?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>$('status').textContent='Вход не выполнен: '+e.code);
+  auth.onAuthStateChanged(async user=>{
+    clearTimeout(timer);ref=null;
+    if(!user){data=read();$('auth').textContent='Войти через Google';$('status').textContent='Гостевой режим: прогресс хранится в этом браузере.';return all()}
+    $('auth').textContent='Выйти';$('status').textContent='Загружаю прогресс…';
+    document.querySelector('main').inert=true;
+    try{
+      const doc=db.collection('users').doc(user.uid), snap=await doc.get();
+      data=snap.exists?{...blank(),...snap.data()}:read();
+      ref=doc;if(!snap.exists)save();
+      $('status').textContent=`Привет, ${user.displayName||'спортсмен'}! Прогресс синхронизируется.`;
+      all();
+      document.querySelector('main').inert=false;
+    }catch{
+      $('status').textContent='Не удалось загрузить прогресс. Обнови страницу.';
+    }
+  });
+}else{
+  $('auth').onclick=()=>$('status').textContent='Вход заработает после добавления конфига Firebase в код.';
+}
+all();
+</script>
+</body>
+</html>
